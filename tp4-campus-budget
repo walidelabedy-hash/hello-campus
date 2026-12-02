@@ -1,0 +1,271 @@
+
+import { useState, useRef } from 'react';
+import { View, Text, TextInput, Pressable, StyleSheet, Alert } from 'react-native';
+
+type Categorie = 'Cours' | 'Transport' | 'Vie';
+
+type Depense = {
+  id: number;
+  libelle: string;
+  montant: number;
+  categorie: Categorie;
+  validee: boolean;
+};
+
+const depensesInitiales: Depense[] = [
+  { id: 1, libelle: 'Cahier', montant: 35, categorie: 'Cours', validee: true },
+  { id: 2, libelle: 'Transport', montant: 20, categorie: 'Transport', validee: false },
+  { id: 3, libelle: 'Livre', montant: 120, categorie: 'Cours', validee: true },
+  { id: 4, libelle: 'Café', montant: 15, categorie: 'Vie', validee: false },
+];
+
+export default function App() {
+  const [libelle, setLibelle] = useState('');
+  const [montant, setMontant] = useState('');
+  const [categorie, setCategorie] = useState<Categorie>('Cours');
+  const [depenses, setDepenses] = useState<Depense[]>(depensesInitiales);
+  const [idModification, setIdModification] = useState<number | null>(null);
+  const [filtre, setFiltre] = useState<'Toutes' | 'En attente'>('Toutes');
+  const prochainId = useRef(
+    Math.max(0, ...depensesInitiales.map(d => d.id)) + 1
+  );
+
+  const nombreDepenses = depenses.length;
+  const total = depenses.reduce((s, d) => s + d.montant, 0);
+  const totalValide = depenses
+    .filter(d => d.validee)
+    .reduce((s, d) => s + d.montant, 0);
+  const totalEnAttente = depenses
+    .filter(d => !d.validee)
+    .reduce((s, d) => s + d.montant, 0);
+  const budgetRestant = 200 - total;
+
+  const annulerModification = () => {
+    setIdModification(null);
+    setLibelle('');
+    setMontant('');
+    setCategorie('Cours');
+  };
+
+  const ajouterDepense = () => {
+    const nom = libelle.trim();
+    const valeur = montant.trim().replace(',', '.');
+
+    if (nom === '') {
+      Alert.alert('Erreur', 'Veuillez saisir un libellé.');
+      return;
+    }
+
+    if (valeur === '' || !/^\d+(\.\d+)?$/.test(valeur)) {
+      Alert.alert('Erreur', 'Veuillez saisir un montant valide.');
+      return;
+    }
+
+    const nombre = Number(valeur);
+
+    if (!Number.isFinite(nombre) || nombre <= 0) {
+      Alert.alert('Erreur', 'Le montant doit être supérieur à zéro.');
+      return;
+    }
+
+    if (valeur.includes('.') && valeur.split('.')[1].length > 2) {
+      Alert.alert('Erreur', 'Maximum deux chiffres après la virgule.');
+      return;
+    }
+
+    if (idModification !== null) {
+      setDepenses(avant =>
+        avant.map(depense =>
+          depense.id === idModification
+            ? {
+                ...depense,
+                libelle: nom,
+                montant: nombre,
+                categorie: categorie,
+              }
+            : depense
+        )
+      );
+
+      setIdModification(null);
+      Alert.alert('Succès', 'Dépense modifiée.');
+    } else {
+      const nouvelleDepense: Depense = {
+        id: prochainId.current,
+        libelle: nom,
+        montant: nombre,
+        categorie: categorie,
+        validee: false,
+      };
+
+      prochainId.current++;
+      setDepenses(avant => [...avant, nouvelleDepense]);
+
+      Alert.alert('Succès', 'Dépense ajoutée.');
+    }
+
+    setLibelle('');
+    setMontant('');
+    setCategorie('Cours');
+  };
+
+  const changerStatut = (id: number) => {
+    setDepenses(avant =>
+      avant.map(depense =>
+        depense.id === id
+          ? { ...depense, validee: !depense.validee }
+          : depense
+      )
+    );
+  };
+
+  const supprimerDepense = (id: number) => {
+    setDepenses(avant =>
+      avant.filter(depense => depense.id !== id)
+    );
+
+    if (idModification === id) {
+      annulerModification();
+    }
+  };
+
+  const modifierDepense = (depense: Depense) => {
+    setIdModification(depense.id);
+    setLibelle(depense.libelle);
+    setMontant(String(depense.montant));
+    setCategorie(depense.categorie);
+  };
+  const depensesFiltrees = depenses.filter(depense =>
+    filtre === 'Toutes' || !depense.validee
+  );
+  return (
+    <View style={styles.container}>
+      <Text style={styles.titre}>CampusBudget</Text>
+      <Text style={styles.label}>Liste des dépenses</Text>
+    <View style={styles.categories}>
+    <Pressable
+      style={styles.boutonCategorie}
+      onPress={() => setFiltre('Toutes')}
+  >
+    <Text style={styles.texteBouton}>Toutes</Text>
+    </Pressable>
+
+    <Pressable
+      style={styles.boutonCategorie}
+      onPress={() => setFiltre('En attente')}
+  >
+    <Text style={styles.texteBouton}>En attente</Text>
+    </Pressable>
+    </View>  
+      {depensesFiltrees.map(depense => (
+        <View key={depense.id} style={styles.carte}>
+          <Text style={styles.texteCarte}>{depense.libelle}</Text>
+          <Text>{depense.montant} MAD</Text>
+          <Text>Catégorie : {depense.categorie}</Text>
+          <Text>
+            Statut : {depense.validee ? 'Validée' : 'En attente'}
+          </Text>
+
+          <Pressable
+            style={styles.boutonStatut}
+            onPress={() => changerStatut(depense.id)}
+          >
+            <Text style={styles.texteAjouter}>
+              {depense.validee ? 'Remettre en attente' : 'Valider'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.boutonSupprimer}
+            onPress={() => supprimerDepense(depense.id)}
+          >
+            <Text style={styles.texteAjouter}>Supprimer</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.boutonStatut}
+            onPress={() => modifierDepense(depense)}
+          >
+            <Text style={styles.texteAjouter}>Modifier</Text>
+          </Pressable>
+        </View>
+      ))}
+
+      <Text>Nombre de dépenses : {nombreDepenses}</Text>
+      <Text>Total : {total} MAD</Text>
+      <Text>Validées : {totalValide} MAD</Text>
+      <Text>En attente : {totalEnAttente} MAD</Text>
+
+      <Text>
+        {budgetRestant >= 0
+          ? `Budget restant : ${budgetRestant} MAD`
+          : `Budget dépassé de ${Math.abs(budgetRestant)} MAD`}
+      </Text>
+
+      <Text style={styles.label}>Libellé</Text>
+      <TextInput
+        style={styles.champ}
+        placeholder="Ex. : Photocopies"
+        value={libelle}
+        onChangeText={setLibelle}
+      />
+
+      <Text style={styles.label}>Montant (MAD)</Text>
+      <TextInput
+        style={styles.champ}
+        placeholder="Ex. : 30"
+        value={montant}
+        onChangeText={setMontant}
+        keyboardType="decimal-pad"
+      />
+
+      <Text style={styles.label}>Catégorie</Text>
+      <View style={styles.categories}>
+        {(['Cours', 'Transport', 'Vie'] as Categorie[]).map(item => (
+          <Pressable
+            key={item}
+            style={[
+              styles.boutonCategorie,
+              categorie === item && styles.selection
+            ]}
+            onPress={() => setCategorie(item)}
+          >
+            <Text style={styles.texteBouton}>{item}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Pressable style={styles.boutonAjouter} onPress={ajouterDepense}>
+        <Text style={styles.texteAjouter}>
+          {idModification !== null ? 'Enregistrer' : 'Ajouter'}
+        </Text>
+      </Pressable>
+
+      {idModification !== null && (
+        <Pressable
+          style={styles.boutonSupprimer}
+          onPress={annulerModification}
+        >
+          <Text style={styles.texteAjouter}>Annuler</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 20, paddingTop: 50, backgroundColor: '#F2F7FD' },
+  titre: { fontSize: 26, fontWeight: 'bold', textAlign: 'center', color: '#003796', marginBottom: 25 },
+  label: { fontWeight: 'bold', marginBottom: 5 },
+  champ: { backgroundColor: 'white', borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 12, marginBottom: 15 },
+  categories: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
+  boutonCategorie: { padding: 12, backgroundColor: '#ddd', borderRadius: 8 },
+  selection: { backgroundColor: '#9CC5FF' },
+  texteBouton: { fontWeight: 'bold' },
+  boutonAjouter: { backgroundColor: '#003796', padding: 14, borderRadius: 8, alignItems: 'center' },
+  texteAjouter: { color: 'white', fontWeight: 'bold' },
+  carte: { backgroundColor: 'white', padding: 12, borderRadius: 10, marginBottom: 10 },
+  texteCarte: { fontSize: 16, fontWeight: 'bold' },
+  boutonStatut: { backgroundColor: '#003796', padding: 10, borderRadius: 8, alignItems: 'center', marginTop: 8 },
+  boutonSupprimer: { backgroundColor: 'red', padding: 10, borderRadius: 8, alignItems: 'center', marginTop: 8 },
+});
